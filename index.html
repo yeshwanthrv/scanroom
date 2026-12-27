@@ -196,7 +196,7 @@ all();
 let THREE;
 try{THREE=await import('three')}catch{$('load').textContent='The 3D view needs the internet to load. Connect and reload this page. Room sizes still work below.'}
 if(THREE){
-const V=THREE.Vector3,view=$('view');
+const V=THREE.Vector3,view=$('view');let arOn=false;
 let R;try{R=new THREE.WebGLRenderer({antialias:true,alpha:true})}catch{$('load').textContent='This browser cannot show 3D.';throw 0}
 R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.15;
 view.prepend(R.domElement);$('load').remove();
@@ -240,7 +240,7 @@ const eye={x:0,z:0,yaw:0,pitch:-.12};
 placeEye=()=>{let b=[-9,0,0];const X=S.c.map(p=>p[0]),Z=S.c.map(p=>p[1]);for(let i=1;i<24;i++)for(let j=1;j<24;j++){const x=Math.min(...X)+(Math.max(...X)-Math.min(...X))*i/24,z=Math.min(...Z)+(Math.max(...Z)-Math.min(...Z))*j/24;if(!free(x,z))continue;const W=walls(),near=S.o.some(o=>o.t=='door'&&Math.hypot(x-W[o.wall].x-W[o.wall].ux*o.p,z-W[o.wall].z-W[o.wall].uz*o.p)<1.5),d=(near?-8:0)+(S.f.length?S.f.reduce((s,f)=>s+Math.hypot(f.x-x,f.z-z),0)/S.f.length:0);if(d>b[0])b=[d,x,z]}
  eye.x=b[1];eye.z=b[2];const n=S.f.length||1,tx=S.f.reduce((s,f)=>s+f.x,0)/n,tz=S.f.reduce((s,f)=>s+f.z,0)/n;eye.yaw=Math.atan2(eye.x-tx,eye.z-tz);dirty=true};
 const free=(x,z)=>inside(x,z)&&edgeGap(x,z)>.28&&S.f.every(f=>{const a=f.r*Math.PI/180,dx=x-f.x,dz=z-f.z,u=dx*Math.cos(a)-dz*Math.sin(a),v=dx*Math.sin(a)+dz*Math.cos(a);return Math.hypot(Math.max(0,Math.abs(u)-f.w/2),Math.max(0,Math.abs(v)-f.d/2))>.22});
-function fit(){if(R.xr.isPresenting)return;const w=view.clientWidth,h=view.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.fov=w<h?80:68;cam.updateProjectionMatrix();dirty=true}
+function fit(){if(arOn)return;const w=view.clientWidth,h=view.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.fov=w<h?80:68;cam.updateProjectionMatrix();dirty=true}
 const ro=new ResizeObserver(fit);ro.observe(view);
 function frameTop(){const X=S.c.map(p=>Math.abs(p[0])),Z=S.c.map(p=>Math.abs(p[1])),a=cam.aspect,hh=Math.max(Math.max(...Z)+.9,(Math.max(...X)+.4)/a);top.left=-hh*a;top.right=hh*a;top.top=hh;top.bottom=-hh;top.position.set(0,30,-.35);top.up.set(0,0,-1);top.lookAt(0,0,-.35);top.updateProjectionMatrix()}
 /* input */
@@ -264,7 +264,7 @@ R.domElement.onpointermove=e=>{if(!drag)return;
 R.domElement.onpointerup=R.domElement.onpointercancel=()=>{if(drag?.s)all();drag=null};
 let last=0;
 function loop(t,frame){const dt=Math.min(.05,(t-last)/1000);last=t;
- if(R.xr.isPresenting){arFrame(frame);return}
+ if(arOn)return;
  if(mode=='walk'){const x=mv.x+(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),y=-mv.y+(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
   if(x||y){const v=1.7*dt,dx=(Math.cos(eye.yaw)*x-Math.sin(eye.yaw)*y)*v,dz=(-Math.sin(eye.yaw)*x-Math.cos(eye.yaw)*y)*v;if(free(eye.x+dx,eye.z)||!free(eye.x,eye.z))eye.x+=dx;if(free(eye.x,eye.z+dz)||!free(eye.x,eye.z))eye.z+=dz;dirty=true}}
  if(!dirty)return;dirty=false;
@@ -298,14 +298,14 @@ function draw(){guides.clear();const p=A.p;p.forEach(q=>dot(q,0xffffff));if(p.le
  let i='';if(A.step=='floor')i=p.length<2?'Move the phone slowly so it can find the floor.':p.slice(1).map((q,k)=>`Wall ${k+1}: ${m2(dist(p[k],q))} m`).join('  ')+(p.length==3?`. Predicted: ${m2(dist(p[2],predict4(p)))} m and ${m2(dist(predict4(p),p[0]))} m`:'');
  if(A.step=='open')i=`${A.o.length} marked. Height ${m2(A.h)} m.`;$('aInfo').textContent=i;
  $('aNext').textContent=A.step=='open'?'Finish':A.step=='floor'&&p.length==3?'Use predicted corner':'Next';$('aNext').hidden=A.step=='height'||A.step=='floor'&&p.length<3}
-function arFrame(f){const ref=R.xr.getReferenceSpace(),pose=f.getViewerPose(ref);A.now=null;ring.visible=false;let t='';
+function arFrame(f){const ref=XR.xr.getReferenceSpace(),pose=f.getViewerPose(ref);A.now=null;ring.visible=false;let t='';
  if(pose){const m=new THREE.Matrix4().fromArray(pose.transform.matrix),O=new V().setFromMatrixPosition(m),D=new V(0,0,-1).transformDirection(m);
   if(A.step=='floor'){let q=null;if(A.p.length){if(D.y<-.03){const k=(A.fy-O.y)/D.y;if(k>0&&k<15)q=O.clone().addScaledVector(D,k)}}else if(src){for(const h of f.getHitTestResults(src)){const hp=h.getPose(ref);if(!hp)continue;const hm=new THREE.Matrix4().fromArray(hp.transform.matrix);if(new V(0,1,0).transformDirection(hm).y>.9){q=new V().setFromMatrixPosition(hm);break}}}
    if(q){A.now=q;ring.matrix.makeTranslation(q);ring.visible=true;t=A.p.length?m2(dist(A.p.at(-1),q))+' m':'Floor found'}else t=A.p.length?'Aim at the floor':'Looking for the floor…'}
   else if(A.step=='height'){const h=rayHeight(O,D,A.p,A.fy);if(h){A.now=h.h;t=m2(h.h)+' m'}}
   else{const h=rayWall(O,D,A.p,A.fy,A.h,A.half?.i);if(h){A.now=h;t=A.half?`${m2(Math.abs(h.u-A.half.u))} × ${m2(Math.abs(h.y-A.half.y))} m`:'On wall '+(h.i+1)}}}
  else t='Move the phone slowly';
- $('aLive').textContent=t;R.render(arScene,arCam)}
+ $('aLive').textContent=t;XR.render(arScene,arCam)}
 $('aMark').onclick=()=>{const n=A?.now;if(n==null)return;
  if(A.step=='floor'){if(!A.p.length)A.fy=n.y;if(A.p.some(p=>dist(p,n)<.12)){if(A.p.length>2&&dist(A.p[0],n)<.12){A.step='height';draw()}return}A.p.push(n.clone());if(A.p.length==12)A.step='height'}
  else if(A.step=='height'){A.h=clamp(n,1.8,8);A.step='open'}
@@ -317,13 +317,23 @@ $('aQuit').onclick=()=>session?.end();
 let ok=false;try{ok=!!navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar')}catch{}
 if(!ok){$('scan').hidden=true;$('arNote').textContent='Camera measuring is not available here. It needs Chrome on an Android phone with AR support, with this page opened from its own https address. You can enter sizes by hand below.'}
 else $('arNote').textContent='Clear the floor corners if you can, and move slowly in good light.';
-$('scan').onclick=async()=>{try{
- A={step:'floor',p:[],o:[],h:2.7,fy:0,half:null,now:null};$('ar').hidden=false;
- session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test','dom-overlay'],domOverlay:{root:$('ar')}});
- R.xr.enabled=true;R.xr.setReferenceSpaceType('local');
- session.addEventListener('end',()=>{src=null;session=null;$('ar').hidden=true;R.xr.enabled=false;R.setClearColor(0,0);setTimeout(()=>{fit();all()},100)});
- draw();await R.xr.setSession(session);src=await session.requestHitTestSource({space:await session.requestReferenceSpace('viewer')});
-}catch(e){session?.end();$('ar').hidden=true;$('arNote').textContent='The camera view could not start ('+(e.name||'error')+'). Check that Google Play Services for AR is installed and the camera is allowed.'}};
+/* The camera gets its own canvas. Newer Android Chrome offers projection layers, which this three.js picks even when the session has none, so hide them. */
+let XR=null;
+function arRenderer(){if(XR)return;const c=document.createElement('canvas'),gl=c.getContext('webgl2',{alpha:true,antialias:true,depth:true,stencil:false,xrCompatible:true});
+ XR=new THREE.WebGLRenderer({canvas:c,context:gl,alpha:true,antialias:true});XR.setClearColor(0,0);XR.xr.enabled=true;XR.xr.setReferenceSpaceType('local');
+ XR.setAnimationLoop((t,f)=>{if(f&&arOn&&A)arFrame(f)})}
+$('scan').onclick=async()=>{if(arOn)return;arOn=true;let step=1;const stop=()=>{src=null;session=null;arOn=false;$('ar').hidden=true;setTimeout(()=>{fit();all()},100)};
+ $('arNote').textContent='Starting the camera…';
+ try{
+  try{delete XRRenderState.prototype.layers;delete XRWebGLBinding.prototype.createProjectionLayer}catch{}
+  A={step:'floor',p:[],o:[],h:2.7,fy:0,half:null,now:null};arRenderer();$('ar').hidden=false;step=2;
+  session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test','dom-overlay'],domOverlay:{root:$('ar')}});
+  session.addEventListener('end',stop);draw();step=3;
+  await XR.xr.setSession(session);step=4;
+  src=await session.requestHitTestSource({space:await session.requestReferenceSpace('viewer')});
+  $('arNote').textContent='Clear the floor corners if you can, and move slowly in good light.';
+ }catch(e){const x=session;stop();x?.end().catch(()=>{});XR?.dispose();XR=null;
+  $('arNote').textContent=`The camera view could not start (step ${step}, ${e.name||'Error'}: ${e.message||''}). `+(step==2?'Allow the camera, check that Google Play Services for AR is installed, then reload and try again.':'Close other Chrome tabs, reload this page and try again.')}};
 }
 </script>
 </body>
